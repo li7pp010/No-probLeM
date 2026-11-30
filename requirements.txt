@@ -1,4 +1,4 @@
 aiogram
-aiohttp
+asyncpg
 yt-dlp
 freetrans-py
