@@ -22,4 +22,7 @@ def format_case(text: str) -> str:
 
 
 async def get_ids() -> list[str]:
-    return os.getenv("boT_NoTice").split("/")
+    raw = os.getenv("boT_NoTice")
+    if not raw:
+        return []
+    return [item.strip() for item in raw.split("/") if item.strip()]

@@ -18,16 +18,14 @@ class EditState(StatesGroup):
 
 
 def _is_editable(source) -> bool:
+    mime = source.document.mime_type if source.document else None
     return bool(
         source.voice
         or source.audio
         or source.video
         or source.animation
         or source.video_note
-        or (
-            source.document
-            and source.document.mime_type.startswith(("video/", "audio/"))
-        )
+        or (mime and mime.startswith(("video/", "audio/")))
     )
 
 
@@ -41,6 +39,8 @@ async def _is_admin(message: Message) -> bool:
 
 
 async def _start_edit(post: Message, state: FSMContext) -> None:
+    if not post.reply_to_message:
+        return
     await state.set_state(EditState.waiting_duration)
     await state.update_data(source_message_id=post.reply_to_message.message_id)
     await post.reply(Reply.EDIT_WAITING)
@@ -60,7 +60,7 @@ async def _apply_edit(
     await ediT.trim_media(post, start, end)
 
 
-@router.channel_post(EditState.waiting_duration)
+@router.channel_post(EditState.waiting_duration, F.text)
 async def waiting_duration(post: Message, state: FSMContext) -> None:
     data = await state.get_data()
     source_id = data.get("source_message_id")

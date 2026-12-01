@@ -15,12 +15,14 @@ MODES = ("default", "voice", "video_note")
 
 
 async def resolve_user_id(bot, ids: list[str], start: int) -> str | None:
+    if not ids:
+        return None
     for offset in range(len(ids)):
         candidate = ids[(start + offset) % len(ids)]
         try:
             chat = await bot.get_chat(candidate)
             if not chat.has_private_forwards:
-                return candidate
+                return str(chat.id)
         except TelegramAPIError:
             continue
     return None
@@ -62,7 +64,7 @@ async def rotate_reply(message: Message, state: FSMContext) -> None:
         reply_index=(reply_index + 1) % len(Reply.REPLIES),
         name_index=(name_index + 1) % len(Reply.BUTTON_NAMES),
         color_index=(color_index + 1) % len(bToN.BUTTON_COLORS),
-        id_index=(id_index + 1) % len(ids),
+        id_index=(id_index + 1) % len(ids) if ids else 0,
     )
 
 
