@@ -63,11 +63,6 @@ async def waiting_duration(message: Message, state: FSMContext) -> None:
         return
 
     source = message.reply_to_message
-    if not _is_editable(source):
-        await message.reply(Reply.EDIT_INVALID.format("هذا الوسيط"))
-        await state.clear()
-        return
-
     if message.text in Reply.EDIT_TRIGGERS:
         await _start_edit(message, state)
         return

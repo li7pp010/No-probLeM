@@ -1,5 +1,4 @@
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -12,20 +11,6 @@ import cAsh
 router = Router()
 
 MODES = ("default", "voice", "video_note")
-
-
-async def resolve_user_id(bot, ids: list[str], start: int) -> str | None:
-    if not ids:
-        return None
-    for offset in range(len(ids)):
-        candidate = ids[(start + offset) % len(ids)]
-        try:
-            chat = await bot.get_chat(candidate)
-            if not chat.has_private_forwards:
-                return str(chat.id)
-        except TelegramAPIError:
-            continue
-    return None
 
 
 def build_markup(name: str, color: str, user_id: str | None):
@@ -49,7 +34,7 @@ async def rotate_reply(message: Message, state: FSMContext) -> None:
     id_index = data.get("id_index", 0)
 
     ids = await UTiLs.get_ids()
-    user_id = await resolve_user_id(message.bot, ids, id_index)
+    user_id = ids[id_index % len(ids)] if ids else None
 
     await message.reply(
         Reply.REPLIES[reply_index],

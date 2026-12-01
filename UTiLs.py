@@ -25,4 +25,4 @@ async def get_ids() -> list[str]:
     raw = os.getenv("boT_NoTice")
     if not raw:
         return []
-    return [item.strip() for item in raw.split("/") if item.strip()]
+    return [item for item in raw.split("/") if item]

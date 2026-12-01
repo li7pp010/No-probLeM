@@ -74,12 +74,6 @@ async def waiting_duration(post: Message, state: FSMContext) -> None:
         message_id=source_id,
     )
     await source.delete()
-
-    if not _is_editable(source):
-        await post.reply(Reply.EDIT_INVALID.format("هذا الوسيط"))
-        await state.clear()
-        return
-
     await _apply_edit(post, state, source)
 
 
