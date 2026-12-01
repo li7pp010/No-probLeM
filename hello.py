@@ -9,16 +9,16 @@ from aiogram.exceptions import TelegramAPIError
 import MesSA
 import Nookie
 import Reply
+import UTiLs
 import cAsh
 import chANeL
 import yTdLp
 
 boT_TokeN = os.getenv("boT_TokeN")
-boT_NoTice = os.getenv("boT_NoTice")
 
 
 async def send_notice(bot: Bot) -> None:
-    for chat_id in boT_NoTice.split("/"):
+    for chat_id in await UTiLs.get_ids():
         try:
             await bot.send_message(chat_id=chat_id, text=Reply.boT_NoTice_TEXT)
         except TelegramAPIError:
@@ -43,6 +43,7 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         await bot.session.close()
+        await cAsh.close()
 
 
 if __name__ == "__main__":

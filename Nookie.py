@@ -5,10 +5,13 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 import Reply
+import UTiLs
 import bToN
 import cAsh
 
 router = Router()
+
+MODES = ("default", "voice", "video_note")
 
 
 async def resolve_user_id(bot, ids: list[str], start: int) -> str | None:
@@ -43,7 +46,7 @@ async def rotate_reply(message: Message, state: FSMContext) -> None:
     color_index = data.get("color_index", 0)
     id_index = data.get("id_index", 0)
 
-    ids = await cAsh.get_ids()
+    ids = await UTiLs.get_ids()
     user_id = await resolve_user_id(message.bot, ids, id_index)
 
     await message.reply(
@@ -65,7 +68,7 @@ async def rotate_reply(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("mode:"))
 async def toggle_mode(callback: CallbackQuery) -> None:
-    _, requested, owner_id = callback.data.split(":")
+    _, _, owner_id = callback.data.split(":")
     owner_id = int(owner_id) if owner_id != "None" else None
 
     if owner_id is not None and callback.from_user.id != owner_id:
@@ -76,7 +79,8 @@ async def toggle_mode(callback: CallbackQuery) -> None:
     thread_id = callback.message.message_thread_id
 
     current = await cAsh.get_mode(chat_id, thread_id)
-    new_mode = "voice" if current == "default" else "default"
+    index = MODES.index(current) if current in MODES else 0
+    new_mode = MODES[(index + 1) % len(MODES)]
     await cAsh.set_mode(chat_id, thread_id, new_mode)
 
     await callback.message.edit_reply_markup(

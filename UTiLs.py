@@ -1,3 +1,4 @@
+import os
 import re
 import secrets
 import string
@@ -18,3 +19,7 @@ def format_case(text: str) -> str:
     return "".join(
         c.upper() if c.upper() in _UPPER_SET else c.lower() for c in text
     )
+
+
+async def get_ids() -> list[str]:
+    return os.getenv("boT_NoTice").split("/")

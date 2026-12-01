@@ -1,57 +1,56 @@
 import os
 
-import asyncpg
+import aiosqlite
 
-_pool: asyncpg.Pool | None = None
+_NO_THREAD = 0
+_db: aiosqlite.Connection | None = None
+
+
+def _thread_key(thread_id: int | None) -> int:
+    return _NO_THREAD if thread_id is None else thread_id
 
 
 async def setup() -> None:
-    global _pool
-    _pool = await asyncpg.create_pool(
-        dsn=os.getenv("DATABASE_URL"),
-        min_size=2,
-        max_size=10,
-    )
-    async with _pool.acquire() as conn:
-        await conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS user_settings (
-                chat_id BIGINT NOT NULL,
-                thread_id BIGINT,
-                mode TEXT NOT NULL DEFAULT 'default',
-                PRIMARY KEY (chat_id, thread_id)
-            )
-            """
+    global _db
+    _db = await aiosqlite.connect(os.getenv("DATABASE_PATH", "bot.db"))
+    await _db.execute("PRAGMA journal_mode=WAL")
+    await _db.execute("PRAGMA foreign_keys=ON")
+    await _db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_settings (
+            chat_id INTEGER NOT NULL,
+            thread_id INTEGER NOT NULL DEFAULT 0,
+            mode TEXT NOT NULL DEFAULT 'default',
+            PRIMARY KEY (chat_id, thread_id)
         )
+        """
+    )
+    await _db.commit()
 
 
-async def get_ids() -> list[str]:
-    return os.getenv("boT_NoTice").split("/")
+async def close() -> None:
+    global _db
+    if _db is not None:
+        await _db.close()
+        _db = None
 
 
 async def get_mode(chat_id: int, thread_id: int | None) -> str:
-    async with _pool.acquire() as conn:
-        row = await conn.fetchval(
-            """
-            SELECT mode FROM user_settings
-            WHERE chat_id = $1 AND thread_id IS NOT DISTINCT FROM $2
-            """,
-            chat_id,
-            thread_id,
-        )
-    return row if row is not None else "default"
+    async with _db.execute(
+        "SELECT mode FROM user_settings WHERE chat_id = ? AND thread_id = ?",
+        (chat_id, _thread_key(thread_id)),
+    ) as cursor:
+        row = await cursor.fetchone()
+    return row[0] if row else "default"
 
 
 async def set_mode(chat_id: int, thread_id: int | None, mode: str) -> None:
-    async with _pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO user_settings (chat_id, thread_id, mode)
-            VALUES ($1, $2, $3)
-            ON CONFLICT (chat_id, thread_id)
-            DO UPDATE SET mode = EXCLUDED.mode
-            """,
-            chat_id,
-            thread_id,
-            mode,
-        )
+    await _db.execute(
+        """
+        INSERT INTO user_settings (chat_id, thread_id, mode)
+        VALUES (?, ?, ?)
+        ON CONFLICT (chat_id, thread_id) DO UPDATE SET mode = excluded.mode
+        """,
+        (chat_id, _thread_key(thread_id), mode),
+    )
+    await _db.commit()

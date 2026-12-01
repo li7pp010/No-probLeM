@@ -17,8 +17,11 @@ def settings_keyboard(current_mode: str, owner_id: int | None):
     voice_color = (
         BUTTON_COLOR_BLUE if current_mode == "voice" else BUTTON_COLOR_RED
     )
+    video_note_color = (
+        BUTTON_COLOR_BLUE if current_mode == "video_note" else BUTTON_COLOR_RED
+    )
     builder.button(
-        text=Reply.SETTINGS_DEFAULT,
+        text=Reply.DEFAULT,
         callback_data=f"mode:default:{owner_id}",
         style=default_color,
     )
@@ -26,5 +29,10 @@ def settings_keyboard(current_mode: str, owner_id: int | None):
         text=Reply.VOICE,
         callback_data=f"mode:voice:{owner_id}",
         style=voice_color,
+    )
+    builder.button(
+        text=Reply.VIDEO_NOTE,
+        callback_data=f"mode:video_note:{owner_id}",
+        style=video_note_color,
     )
     return builder.as_markup()

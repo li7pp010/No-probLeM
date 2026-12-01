@@ -8,6 +8,13 @@ REPLIES = (
 
 BUTTON_NAMES = ("المنشئ", "المطور", "المالك")
 
+SETTINGS_TITLE = "تستطيع تغيير اوضاع عمل البوت\nمن هنا"
+DEFAULT = "افتراضي"
+VOICE = "فويس"
+VIDEO_NOTE = "فيدنوت"
+SETTINGS_FORBIDDEN = "غير مسموح لك باستعمال الازرار\nوتبديل الاوضاع"
+SETTINGS_TRIGGERS = ("ادت", "الاعدادات", "اعدادات", "ايدت")
+
 MEDIA_VOICE = "الفويس"
 MEDIA_AUDIO = "الصوت"
 MEDIA_VIDEO = "الفيديو"
@@ -16,17 +23,15 @@ MEDIA_VIDEO_NOTE = "الفيدنوت"
 MEDIA_DOCUMENT = "المستند"
 
 EDIT_INVALID = "المدة غير مدعومه او ان {} غير صالح\nالمعذرة"
+EDIT_TRIGGERS = ("قص", "تعديل")
+EDIT_WAITING = "أرسل المدة الآن\nمثال: 1:00 - 1:30"
+
 VOICE_CONVERT_WAIT = "سيتم ارسال {} ك {} عمري\nتمهل قليلا"
 VOICE_NO_AUDIO = "لا يتوفر صوت بهذا {} مولاي ابوس عيرك\nاعفو عني"
 
 DOWNLOAD_START = "كسي امور كسي شطور كسي\nيكسي يكسكوسي"
 DOWNLOAD_FAILED = "الرابط مو صالح لو الموقع ميريد يتعاون\nالعق كسي يلا"
 
-SETTINGS_TITLE = "تستطيع تغيير اوضاع عمل البوت\nمن هنا"
-SETTINGS_DEFAULT = "افتراضي"
-SETTINGS_FORBIDDEN = "غير مسموح لك باستعمال الازرار\nوتبديل الاوضاع"
-SETTINGS_TRIGGERS = ("ادت", "الاعدادات", "اعدادات", "ايدت")
 TRIGGER_WORD = "بوت"
-VOICE = "فويس"
 
 boT_NoTice_TEXT = "اشتغل البوت مرتلخ اوف\nالعق عيرك"

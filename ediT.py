@@ -124,7 +124,7 @@ async def trim_media(message: Message, start: float, end: float) -> None:
         ext = _media_ext(media)
         name = _file_name(source, media)
         input_path = os.path.join(tmp, name + ext)
-        output_path = os.path.join(tmp, name + ext)
+        output_path = os.path.join(tmp, name + "_trim" + ext)
         await message.bot.download(media, destination=input_path)
 
         duration = end - start
@@ -174,3 +174,10 @@ async def send_voice_file(message: Message, file_path: str) -> None:
         output_path = os.path.join(tmp, UTiLs.random_name() + ".ogg")
         await FFMpe.to_voice_ogg(file_path, output_path)
         await message.reply_voice(FSInputFile(output_path))
+
+
+async def send_video_note_file(message: Message, file_path: str) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        output_path = os.path.join(tmp, UTiLs.random_name() + ".mp4")
+        await FFMpe.to_video_note(file_path, output_path)
+        await message.reply_video_note(FSInputFile(output_path))

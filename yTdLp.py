@@ -64,6 +64,8 @@ async def download(message: Message, url: str) -> None:
 
             if mode == "voice":
                 await ediT.send_voice_file(message, str(path))
+            elif mode == "video_note":
+                await ediT.send_video_note_file(message, str(path))
             else:
                 await message.reply_document(FSInputFile(path))
 
