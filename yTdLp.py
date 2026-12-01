@@ -4,8 +4,10 @@ from urllib.parse import urlparse
 
 import yt_dlp
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import FSInputFile, Message
 
+import Nookie
 import Reply
 import TrANs
 import UTiLs
@@ -15,14 +17,9 @@ import ediT
 router = Router()
 
 
-def is_pure_url(text: str | None) -> bool:
-    if not text:
-        return False
+def is_pure_url(text: str) -> bool:
     parsed = urlparse(text)
-    return (
-        bool(parsed.scheme in ("http", "https") and parsed.netloc)
-        and " " not in text
-    )
+    return bool(parsed.scheme and parsed.netloc) and " " not in text
 
 
 def _build_title(info: dict) -> str:
@@ -39,17 +36,6 @@ def _build_title(info: dict) -> str:
     return UTiLs.random_name()
 
 
-def _cleanup_files(user_dir, message: Message) -> None:
-    if user_dir.is_dir():
-        for entry in user_dir.iterdir():
-            if entry.is_file():
-                try:
-                    entry.unlink()
-                except OSError:
-                    pass
-    TrANs.cleanup_user_dir(message)
-
-
 async def download(message: Message, url: str) -> None:
     status = await message.reply(Reply.DOWNLOAD_START)
     user_dir = TrANs.get_user_dir(message)
@@ -63,6 +49,7 @@ async def download(message: Message, url: str) -> None:
         "no_warnings": True,
     }
 
+    path = None
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = await asyncio.to_thread(ydl.extract_info, url, download=False)
@@ -70,10 +57,10 @@ async def download(message: Message, url: str) -> None:
             ydl.params["outtmpl"] = os.path.join(str(user_dir), title + ".%(ext)s")
             await asyncio.to_thread(ydl.download, [url])
 
-            files = [p for p in user_dir.iterdir() if p.is_file()]
+            files = os.listdir(user_dir)
             if not files:
                 raise RuntimeError("no file")
-            path = files[0]
+            path = user_dir / files[0]
 
             if mode == "voice":
                 await ediT.send_voice_file(message, str(path))
@@ -83,12 +70,17 @@ async def download(message: Message, url: str) -> None:
                 await message.reply_document(FSInputFile(path))
 
             await status.delete()
-        _cleanup_files(user_dir, message)
     except Exception:
         await status.edit_text(Reply.DOWNLOAD_FAILED)
-        _cleanup_files(user_dir, message)
+        if path is not None:
+            path.unlink()
+        TrANs.cleanup_user_dir(message)
 
 
-@router.message(F.text.func(is_pure_url))
-async def handle_url(message: Message) -> None:
+@router.message(F.text)
+async def handle_text(message: Message, state: FSMContext) -> None:
+    if not is_pure_url(message.text):
+        await Nookie.rotate_reply(message, state)
+        return
+
     await download(message, message.text)

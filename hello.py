@@ -14,6 +14,8 @@ import cAsh
 import chANeL
 import yTdLp
 
+boT_TokeN = os.getenv("boT_TokeN")
+
 
 async def send_notice(bot: Bot) -> None:
     for chat_id in await UTiLs.get_ids():
@@ -24,11 +26,10 @@ async def send_notice(bot: Bot) -> None:
 
 
 async def main() -> None:
-    token = os.getenv("boT_TokeN")
     await cAsh.setup()
 
     bot = Bot(
-        token=token,
+        token=boT_TokeN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher()
