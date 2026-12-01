@@ -1,4 +1,5 @@
 aiogram
-aiosqlite
 yt-dlp
-freetrans-py
+redis
+aiohttp
+googletrans-curl

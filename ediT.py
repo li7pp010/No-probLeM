@@ -1,183 +1,171 @@
-import mimetypes
+import logging
 import os
-import tempfile
+import random
+import re
 
-from aiogram.types import (
-    Animation,
-    Audio,
-    FSInputFile,
-    Message,
-    VideoNote,
-    Voice,
-)
+from aiogram import Bot
+from aiogram.types import FSInputFile, Message
 
-import FFMpe
-import Reply
-import UTiLs
+from Reply import EDIT_FAIL_MSG, EDIT_SEPARATOR_MSG, EDIT_START_BIGGER_MSG
+from cAsh import FileIdCache, cleanup, safe_delete, user_dir
+from yTFMe import MAX_FILESIZE, to_note_trim, trim_video, trim_voice
+
+log = logging.getLogger("voicebot")
+EDIT_STATE = {}
 
 
-def media_name(source) -> str:
-    if source.voice:
-        return Reply.MEDIA_VOICE
-    if source.audio:
-        return Reply.MEDIA_AUDIO
-    if source.video:
-        return Reply.MEDIA_VIDEO
-    if source.animation:
-        return Reply.MEDIA_ANIMATION
-    if source.video_note:
-        return Reply.MEDIA_VIDEO_NOTE
-    return Reply.MEDIA_DOCUMENT
-
-
-def _media_ext(media) -> str:
-    if isinstance(media, (Animation, VideoNote)):
-        return ".mp4"
-    if isinstance(media, Voice):
-        return ".ogg"
-    if media.mime_type:
-        return mimetypes.guess_extension(media.mime_type) or ""
-    if media.file_name:
-        return os.path.splitext(media.file_name)[1]
-    return ""
-
-
-def _file_name(source, media) -> str:
-    if isinstance(media, Audio) and media.title:
-        if media.performer:
-            return UTiLs.sanitize(f"{media.performer} - {media.title}")
-        return UTiLs.sanitize(media.title)
-    return str(source.message_id)
-
-
-def _to_seconds(parts: list[str]) -> float | None:
-    sub = 0
-    if "." in parts[-1]:
-        sec_part, sub_part = parts[-1].split(".")
-        parts[-1] = sec_part
-        try:
-            sub = int(sub_part)
-        except ValueError:
+def _parse_time(value: str) -> float | None:
+    microseconds = 0.0
+    if "." in value:
+        main_part, micro_part = value.split(".", 1)
+        if not micro_part.isdigit():
             return None
-        if sub > 60:
+        if int(micro_part) > 60:
             return None
-
+        microseconds = int(micro_part) / 60.0
+    else:
+        main_part = value
+    parts = main_part.split(":")
+    if len(parts) > 3:
+        return None
     try:
-        values = [int(p) for p in reversed(parts)]
+        numbers = [int(part) for part in parts]
     except ValueError:
         return None
-
-    if len(values) == 1:
-        total = values[0]
-    elif len(values) == 2:
-        if values[0] > 60:
+    if len(numbers) == 3:
+        if numbers[0] > 24 or numbers[1] > 60 or numbers[2] > 60:
             return None
-        total = values[1] * 60 + values[0]
-    elif len(values) == 3:
-        if values[0] > 60 or values[1] > 60 or values[2] > 24:
+        return numbers[0] * 3600 + numbers[1] * 60 + numbers[2] + microseconds
+    if len(numbers) == 2:
+        if numbers[0] > 60 or numbers[1] > 60:
             return None
-        total = values[2] * 3600 + values[1] * 60 + values[0]
-    else:
-        return None
-
-    return total + sub / 60
-
-
-def parse_duration(text: str) -> tuple[float, float] | None:
-    for sep in (" - ", " / "):
-        if sep in text:
-            parts = text.split(sep)
-            break
-    else:
-        parts = text.split()
-
-    if len(parts) == 1:
-        end = _to_seconds(parts[0].split(":"))
-        return (0.0, end) if end is not None else None
-
-    if len(parts) == 2:
-        start = _to_seconds(parts[0].split(":"))
-        end = _to_seconds(parts[1].split(":"))
-        if start is None or end is None:
+        return numbers[0] * 60 + numbers[1] + microseconds
+    if len(numbers) == 1:
+        if numbers[0] > 60:
             return None
-        return start, end
-
+        return numbers[0] + microseconds
     return None
 
 
-async def trim_media(message: Message, start: float, end: float) -> None:
-    source = message.reply_to_message
-    if source.voice:
-        media, sender = source.voice, message.reply_voice
-    elif source.audio:
-        media, sender = source.audio, message.reply_audio
-    elif source.video:
-        media, sender = source.video, message.reply_video
-    elif source.animation:
-        media, sender = source.animation, message.reply_animation
-    elif source.video_note:
-        media, sender = source.video_note, message.reply_video_note
+async def set_edit_state(message: Message, bot: Bot) -> None:
+    reply_message = await message.reply(EDIT_SEPARATOR_MSG)
+    EDIT_STATE[message.from_user.id] = {
+        "msg": message.reply_to_message,
+        "prompt": reply_message,
+    }
+
+
+async def handle_pending_edit(
+    message: Message, bot: Bot, file_cache: FileIdCache
+) -> bool:
+    user_id = message.from_user.id
+    if user_id not in EDIT_STATE:
+        return False
+    state = EDIT_STATE.pop(user_id)
+    media_message = state["msg"]
+    prompt_message = state["prompt"]
+    if media_message.voice:
+        media_type = "voice"
+        file_id = media_message.voice.file_id
+    elif media_message.video_note:
+        media_type = "note"
+        file_id = media_message.video_note.file_id
+    elif media_message.video:
+        media_type = "video"
+        file_id = media_message.video.file_id
     else:
-        media, sender = source.document, message.reply_document
+        return False
 
-    with tempfile.TemporaryDirectory() as tmp:
-        ext = _media_ext(media)
-        name = _file_name(source, media)
-        input_path = os.path.join(tmp, name + ext)
-        output_path = os.path.join(tmp, name + "_trim" + ext)
-        await message.bot.download(media, destination=input_path)
+    text_value = message.text.strip()
+    clean_text = re.sub(r"[/\-]", " ", text_value)
+    segments = [segment for segment in clean_text.split() if segment]
 
-        duration = end - start
-        await FFMpe.trim(input_path, output_path, start, duration)
-
-        await sender(FSInputFile(output_path), duration=int(duration))
-
-
-async def to_voice_media(message: Message) -> None:
-    source = message.reply_to_message
-    if source.voice:
-        media = source.voice
-    elif source.audio:
-        media = source.audio
-    elif source.video:
-        media = source.video
-    elif source.animation:
-        media = source.animation
-    elif source.video_note:
-        media = source.video_note
+    if len(segments) == 1:
+        start_value = "0"
+        end_value = segments[0].strip()
+        end_seconds = _parse_time(end_value)
+        if end_seconds is None:
+            await message.reply(EDIT_SEPARATOR_MSG)
+            return True
+    elif len(segments) == 2:
+        start_value, end_value = segments[0].strip(), segments[1].strip()
+        start_seconds, end_seconds = _parse_time(start_value), _parse_time(end_value)
+        if start_seconds is None or end_seconds is None:
+            await message.reply(EDIT_SEPARATOR_MSG)
+            return True
+        if start_seconds >= end_seconds:
+            await message.reply(EDIT_START_BIGGER_MSG)
+            return True
     else:
-        media = source.document
+        await message.reply(EDIT_SEPARATOR_MSG)
+        return True
 
-    status = await message.reply(
-        Reply.VOICE_CONVERT_WAIT.format(media_name(source), Reply.VOICE)
-    )
-
-    with tempfile.TemporaryDirectory() as tmp:
-        ext = _media_ext(media)
-        name = _file_name(source, media)
-        input_path = os.path.join(tmp, name + ext)
-        output_path = os.path.join(tmp, name + ".ogg")
-        await message.bot.download(media, destination=input_path)
+    detail = f"{start_value}:{end_value}"
+    cached = await file_cache.get_by_source(file_id, f"edit_{media_type}", detail)
+    if cached:
         try:
-            await FFMpe.to_voice_ogg(input_path, output_path)
-        except RuntimeError:
-            await status.edit_text(
-                Reply.VOICE_NO_AUDIO.format(media_name(source))
-            )
-            return
-        await message.reply_voice(FSInputFile(output_path))
-        await status.delete()
+            if media_type == "voice":
+                await message.reply_voice(cached)
+            elif media_type == "note":
+                await message.reply_video_note(cached)
+            else:
+                await message.reply_video(cached)
+            await safe_delete(prompt_message)
+            return True
+        except Exception:
+            await file_cache.delete_by_source(file_id, f"edit_{media_type}", detail)
 
+    await safe_delete(prompt_message)
 
-async def send_voice_file(message: Message, file_path: str) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        output_path = os.path.join(tmp, UTiLs.random_name() + ".ogg")
-        await FFMpe.to_voice_ogg(file_path, output_path)
-        await message.reply_voice(FSInputFile(output_path))
+    chat_id = message.chat.id
+    is_private = message.chat.type == "private"
+    workdir = user_dir(chat_id, user_id, bot.id, is_private)
 
+    temp_id = random.randint(100000, 999999)
 
-async def send_video_note_file(message: Message, file_path: str) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        output_path = os.path.join(tmp, UTiLs.random_name() + ".mp4")
-        await FFMpe.to_video_note(file_path, output_path)
-        await message.reply_video_note(FSInputFile(output_path))
+    in_path = os.path.join(workdir, f"{temp_id}_in")
+    out_path = os.path.join(workdir, f"{temp_id}_out")
+    try:
+        telegram_file = await bot.get_file(file_id)
+        await bot.download_file(telegram_file.file_path, in_path)
+        if os.path.getsize(in_path) > MAX_FILESIZE:
+            await message.reply(EDIT_FAIL_MSG)
+            return True
+
+        if media_type == "voice":
+            out_path += ".ogg"
+            success = await trim_voice(in_path, out_path, start_value, end_value)
+            if success:
+                sent = await message.reply_voice(FSInputFile(out_path))
+                await file_cache.set_by_source(
+                    file_id, f"edit_{media_type}", detail, sent.voice.file_id
+                )
+        elif media_type == "note":
+            out_path += ".mp4"
+            success = await to_note_trim(in_path, out_path, start_value, end_value)
+            if success:
+                sent = await message.reply_video_note(FSInputFile(out_path))
+                await file_cache.set_by_source(
+                    file_id, f"edit_{media_type}", detail, sent.video_note.file_id
+                )
+        else:
+            out_path += ".mp4"
+            success = await trim_video(in_path, out_path, start_value, end_value)
+            if success:
+                sent = await message.reply_video(FSInputFile(out_path))
+                await file_cache.set_by_source(
+                    file_id, f"edit_{media_type}", detail, sent.video.file_id
+                )
+        if not success:
+            await message.reply(EDIT_FAIL_MSG)
+    except Exception:
+        await message.reply(EDIT_FAIL_MSG)
+    finally:
+        cleanup(
+            chat_id,
+            user_id,
+            bot.id,
+            is_private,
+            temp_id,
+        )
+    return True

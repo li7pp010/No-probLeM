@@ -1,28 +1,74 @@
-from pathlib import Path
+import logging
+import re
 
-BASE_DIR = Path("downloads")
-GROUP_DIR = BASE_DIR / "groups"
-CHANNEL_DIR = BASE_DIR / "channels"
+from googletrans import Translator
 
+log = logging.getLogger("voicebot")
 
-def _target_dir(message) -> Path:
-    if message.chat.type == "private":
-        return BASE_DIR / str(message.bot.id) / str(message.from_user.id)
-    if message.chat.type == "channel":
-        channel_dir = CHANNEL_DIR / str(abs(message.chat.id))
-        if message.from_user:
-            return channel_dir / str(message.from_user.id)
-        return channel_dir
-    return GROUP_DIR / str(abs(message.chat.id)) / str(message.from_user.id)
+UPPER_TARGETS = set("ATFGUJNMLБИА")
 
 
-def get_user_dir(message) -> Path:
-    target = _target_dir(message)
-    target.mkdir(parents=True, exist_ok=True)
-    return target
+def has_formatting_chars(text: str) -> bool:
+    return (
+        any(char.upper() in UPPER_TARGETS for char in text)
+        or "ss" in text.lower()
+        or "h" in text.lower()
+    )
 
 
-def cleanup_user_dir(message) -> None:
-    target = _target_dir(message)
-    if target.is_dir() and not any(target.iterdir()):
-        target.rmdir()
+def fix_format(text: str) -> str:
+    result: list[str] = []
+    previous = ""
+    length = len(text)
+    for index, char in enumerate(text):
+        is_word_end = (index == length - 1) or not text[index + 1].isalnum()
+
+        if char.lower() == "s":
+            result.append("S" if previous == "s" else "s")
+        elif char == "h" and is_word_end:
+            result.append("H")
+        elif char.lower() == "d" and is_word_end:
+            if len(result) >= 2 and result[-1].islower() and result[-2].islower():
+                result.append("D")
+            else:
+                result.append(char)
+        elif char.upper() in UPPER_TARGETS:
+            result.append(char.upper())
+        elif "a" <= char.lower() <= "z" or "а" <= char.lower() <= "я":
+            result.append(char.lower())
+        else:
+            result.append(char)
+
+        if result:
+            previous = result[-1]
+
+    return "".join(result)
+
+
+def make_name(info: dict) -> str:
+    uploader = info.get("uploader") or info.get("channel") or ""
+    publisher = re.sub(r"[^\w]", "", re.sub(r"\s+", "_", uploader.strip()))
+    title = re.sub(
+        r"\s+",
+        " ",
+        re.sub(r"[^\w\s]", "", (info.get("title") or "").strip()).replace("_", ""),
+    ).strip()
+    publisher = fix_format(publisher)
+    title = fix_format(title)
+    name = (
+        f"{publisher} - {title}"
+        if publisher and title
+        else (title or publisher or "audio")
+    )
+    return name[:120].rstrip() or "audio"
+
+
+async def process_translation(text: str, dest: str) -> str | None:
+    try:
+        async with Translator() as translator:
+            response = await translator.translate(text, dest=dest)
+            translated = response.text.replace(".", "").strip()
+            return fix_format(translated)
+    except Exception as exc:
+        log.warning("translation failed: %s", exc)
+        return None
