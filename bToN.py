@@ -1,303 +1,136 @@
-import logging
-import os
-
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from Reply import (
-    BUTTON_NAMES,
-    DEFAULT_SEND_DOCUMENT,
-    DEFAULT_SEND_VIDEO,
-    LANG_BACK,
-    LANG_DISABLE,
-    LANG_ENABLE,
-    LANG_ENG,
-    LANG_RUS,
-    MODE_DEFAULT,
-    MODE_LANG,
-    MODE_NOTE,
-    MODE_STICKER,
-    MODE_VOICE,
-    STICKER_DIMENSIONS,
-    STICKER_DIM_9_16,
-    STICKER_DIM_16_9,
-    STICKER_DISABLE,
-    STICKER_DOUBLE_ROTATE,
-    STICKER_ENABLE,
-    STICKER_FLIP,
-    STICKER_LANDSCAPE,
-    STICKER_PORTRAIT,
+    ANIM,
+    BACK,
+    DEFAULT,
+    DIM,
+    DISABLE,
+    DOC,
+    DOWN,
+    ENABLE,
+    ENG,
+    FLIP,
+    LANG,
+    LANG_OFF,
+    LANG_ON,
+    LEFT,
+    MUTE,
+    P16_9,
+    P9_16,
+    RIGHT,
+    RUS,
+    SIDE,
+    UP,
+    VIDEO,
+    VNOTE,
+    VOICE,
 )
 
-log = logging.getLogger("voicebot")
-BUTTON_STYLES = ("primary", "success", "danger")
+BUTTONS = (VNOTE, VOICE, ANIM, DEFAULT, LANG)
+SUBMENU = (VNOTE, DEFAULT, ANIM)
+CALLS = (
+    *BUTTONS,
+    ENABLE,
+    DISABLE,
+    DOC,
+    VIDEO,
+    BACK,
+    UP,
+    SIDE,
+    DOWN,
+    FLIP,
+    LEFT,
+    RIGHT,
+    LANG_ON,
+    LANG_OFF,
+    ENG,
+    RUS,
+    DIM,
+    P16_9,
+    P9_16,
+    MUTE,
+)
+MOVE = (LEFT, FLIP, RIGHT)
+FMT = {VNOTE: ((UP, SIDE, DOWN), MOVE), ANIM: (MOVE, (SIDE,))}
+GROUPS = ((UP, DOWN), (LEFT, RIGHT))
+FMTS = {UP, SIDE, DOWN, FLIP, LEFT, RIGHT}
+LANG_BUTTONS = (ENG, RUS)
 
 
-def parse_ids(raw: str) -> list[int]:
-    return [int(part.strip()) for part in raw.split("/") if part.strip().isdigit()]
+def switch_mode(active, previous, pressed):
+    if pressed != active:
+        return pressed, active
+    return previous or VOICE, None
 
 
-def build_buttons(ids: list[int]) -> list[tuple[int, str, str]]:
-    result = []
-    seen: set[int] = set()
-    for index, user_id in enumerate(ids):
-        if user_id in seen:
-            continue
-        seen.add(user_id)
-        result.append(
-            (
-                user_id,
-                BUTTON_NAMES[index % len(BUTTON_NAMES)],
-                BUTTON_STYLES[index % len(BUTTON_STYLES)],
-            )
-        )
-    return result
+def build_modes(active=VNOTE, lang="0"):
+    kb = InlineKeyboardBuilder()
+    for text in BUTTONS:
+        if text == LANG:
+            style = "success" if lang == "1" else "danger"
+        else:
+            style = "primary" if text == active else "danger"
+        kb.button(text=text, callback_data=text, style=style)
+    return kb.adjust(3, 2).as_markup()
 
 
-def build_markup(name: str, user_id: int, style: str) -> InlineKeyboardMarkup:
-    button = InlineKeyboardButton(text=name, url=f"tg://user?id={user_id}", style=style)
-    return InlineKeyboardMarkup(inline_keyboard=[[button]])
-
-
-def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
-    ids = parse_ids(os.environ.get("boT_NoTice", ""))
-    if not ids:
-        return None
-    unique_ids = list(dict.fromkeys(ids))
-    user_id = unique_ids[index % len(unique_ids)]
-    name = BUTTON_NAMES[index % len(BUTTON_NAMES)]
-    style = BUTTON_STYLES[index % len(BUTTON_STYLES)]
-    return build_markup(name, user_id, style)
-
-
-def build_mode_markup(
-    current_mode: str, lang_active: bool, owner_id: int, mode_key: str
-) -> InlineKeyboardMarkup:
-    voice_style = "primary" if current_mode == "voice" else "danger"
-    default_style = "primary" if current_mode == "default" else "danger"
-    sticker_style = "primary" if current_mode == "sticker" else "danger"
-    note_style = "primary" if current_mode == "note" else "danger"
-    lang_style = "success" if lang_active else "danger"
-
-    btn_voice = InlineKeyboardButton(
-        text=MODE_VOICE,
-        callback_data=f"toggle:voice|{owner_id}|{mode_key}",
-        style=voice_style,
-    )
-    btn_default = InlineKeyboardButton(
-        text=MODE_DEFAULT,
-        callback_data=f"default_menu|{owner_id}|{mode_key}",
-        style=default_style,
-    )
-    btn_sticker = InlineKeyboardButton(
-        text=MODE_STICKER,
-        callback_data=f"sticker_menu|{owner_id}|{mode_key}",
-        style=sticker_style,
-    )
-    btn_note = InlineKeyboardButton(
-        text=MODE_NOTE,
-        callback_data=f"toggle:note|{owner_id}|{mode_key}",
-        style=note_style,
-    )
-    btn_lang = InlineKeyboardButton(
-        text=MODE_LANG,
-        callback_data=f"lang|{owner_id}|{mode_key}",
-        style=lang_style,
-    )
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [btn_sticker],
-            [btn_voice, btn_note, btn_default],
-            [btn_lang],
+def build_submenu(menu, state):
+    enabled = menu == state["active"]
+    video = state["video"] == "1" if menu == DEFAULT else None
+    on = get_formats(state, menu)
+    fmt = FMT.get(menu, ())
+    lang = state.get("lang", "en")
+    lang_on = state.get("lang_on", "0")
+    ratio = state.get("ratio", "")
+    if menu == LANG:
+        rows = [
+            [(LANG_OFF, "primary") if lang_on == "1" else (LANG_ON, "danger")],
+            [(ENG, "primary" if lang_on == "1" and lang == "en" else "danger")],
+            [(RUS, "primary" if lang_on == "1" and lang == "ru" else "danger")],
+            [(BACK, "success")],
         ]
-    )
-
-
-def build_default_markup(
-    settings: dict, owner_id: int, mode_key: str, is_active: bool
-) -> InlineKeyboardMarkup:
-    send_as = settings.get("send_as", "document")
-    document_style = "primary" if send_as == "document" else "danger"
-    video_style = "primary" if send_as == "video" else "danger"
-
-    btn_document = InlineKeyboardButton(
-        text=DEFAULT_SEND_DOCUMENT,
-        callback_data=f"default_set:document|{owner_id}|{mode_key}",
-        style=document_style,
-    )
-    btn_video = InlineKeyboardButton(
-        text=DEFAULT_SEND_VIDEO,
-        callback_data=f"default_set:video|{owner_id}|{mode_key}",
-        style=video_style,
-    )
-
-    if is_active:
-        btn_toggle = InlineKeyboardButton(
-            text=LANG_DISABLE,
-            callback_data=f"toggle_state:default|{owner_id}|{mode_key}",
-            style="primary",
-        )
+    elif menu == DIM:
+        rows = [
+            [
+                (P16_9, "primary" if ratio == "16:9" else "danger"),
+                (P9_16, "primary" if ratio == "9:16" else "danger"),
+            ],
+            [
+                (UP, "primary" if UP in get_formats(state, ANIM) else "danger"),
+                (DOWN, "primary" if DOWN in get_formats(state, ANIM) else "danger"),
+            ],
+            [(BACK, "success")],
+        ]
     else:
-        btn_toggle = InlineKeyboardButton(
-            text=LANG_ENABLE,
-            callback_data=f"toggle_state:default|{owner_id}|{mode_key}",
-            style="danger",
-        )
-
-    btn_back = InlineKeyboardButton(
-        text=LANG_BACK,
-        callback_data=f"back:default|{owner_id}|{mode_key}",
-        style="success",
-    )
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [btn_toggle],
-            [btn_document, btn_video],
-            [btn_back],
-        ]
-    )
+        rows = [[(DISABLE, "primary") if enabled else (ENABLE, "danger")]]
+        if video is not None:
+            rows.append([(VIDEO if video else DOC, "primary")])
+        if menu == VNOTE:
+            rows.append([(MUTE, "primary" if MUTE in on else "danger")])
+        rows += [[(t, "primary" if t in on else "danger") for t in row] for row in fmt]
+        if menu == ANIM:
+            rows.append([(DIM, "primary" if ratio else "success")])
+        rows.append([(BACK, "success")])
+    kb = InlineKeyboardBuilder()
+    for text, style in (b for row in rows for b in row):
+        kb.button(text=text, callback_data=f"{menu}:{text}", style=style)
+    return kb.adjust(*map(len, rows)).as_markup()
 
 
-def build_sticker_markup(
-    settings: dict, owner_id: int, mode_key: str, is_active: bool
-) -> InlineKeyboardMarkup:
-    landscape_style = "primary" if settings["landscape"] else "danger"
-    portrait_style = "primary" if settings["portrait"] else "danger"
-    flip_style = "primary" if settings["flip_left"] else "danger"
-    double_rotate_style = "primary" if settings.get("double_rotate") else "danger"
-
-    btn_landscape = InlineKeyboardButton(
-        text=STICKER_LANDSCAPE,
-        callback_data=f"sticker_set:landscape|{owner_id}|{mode_key}",
-        style=landscape_style,
-    )
-    btn_portrait = InlineKeyboardButton(
-        text=STICKER_PORTRAIT,
-        callback_data=f"sticker_set:portrait|{owner_id}|{mode_key}",
-        style=portrait_style,
-    )
-    btn_double_rotate = InlineKeyboardButton(
-        text=STICKER_DOUBLE_ROTATE,
-        callback_data=f"sticker_set:double_rotate|{owner_id}|{mode_key}",
-        style=double_rotate_style,
-    )
-    btn_flip = InlineKeyboardButton(
-        text=STICKER_FLIP,
-        callback_data=f"sticker_set:flip|{owner_id}|{mode_key}",
-        style=flip_style,
-    )
-
-    if is_active:
-        btn_toggle = InlineKeyboardButton(
-            text=STICKER_DISABLE,
-            callback_data=f"toggle_state:sticker|{owner_id}|{mode_key}",
-            style="primary",
-        )
-    else:
-        btn_toggle = InlineKeyboardButton(
-            text=STICKER_ENABLE,
-            callback_data=f"toggle_state:sticker|{owner_id}|{mode_key}",
-            style="danger",
-        )
-
-    crop_ratio = settings.get("crop_ratio", "none")
-    dimensions_style = "success" if crop_ratio == "none" else "primary"
-
-    btn_dimensions = InlineKeyboardButton(
-        text=STICKER_DIMENSIONS,
-        callback_data=f"dimensions_menu|{owner_id}|{mode_key}",
-        style=dimensions_style,
-    )
-
-    btn_back = InlineKeyboardButton(
-        text=LANG_BACK,
-        callback_data=f"back:sticker|{owner_id}|{mode_key}",
-        style="success",
-    )
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [btn_dimensions],
-            [btn_portrait, btn_toggle, btn_landscape],
-            [btn_double_rotate, btn_flip],
-            [btn_back],
-        ]
-    )
+def get_formats(state, menu):
+    raw = state.get(f"fmt:{menu}", "")
+    return {v for v in raw.split(",") if v}
 
 
-def build_dimensions_markup(
-    settings: dict, owner_id: int, mode_key: str
-) -> InlineKeyboardMarkup:
-    crop_ratio = settings.get("crop_ratio", "none")
-
-    ratio_9_16_style = "primary" if crop_ratio == "9:16" else "danger"
-    ratio_16_9_style = "primary" if crop_ratio == "16:9" else "danger"
-
-    btn_9_16 = InlineKeyboardButton(
-        text=STICKER_DIM_9_16,
-        callback_data=f"dim_ratio:9_16|{owner_id}|{mode_key}",
-        style=ratio_9_16_style,
-    )
-    btn_16_9 = InlineKeyboardButton(
-        text=STICKER_DIM_16_9,
-        callback_data=f"dim_ratio:16_9|{owner_id}|{mode_key}",
-        style=ratio_16_9_style,
-    )
-
-    btn_back = InlineKeyboardButton(
-        text=LANG_BACK,
-        callback_data=f"sticker_menu|{owner_id}|{mode_key}",
-        style="success",
-    )
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [btn_9_16, btn_16_9],
-            [btn_back],
-        ]
-    )
+def toggle_format(on, pressed):
+    if pressed in on:
+        return on - {pressed}
+    mates = next((g for g in GROUPS if pressed in g), ())
+    return (on - set(mates)) | {pressed}
 
 
-def build_lang_markup(
-    lang_active: bool, current_code: str, owner_id: int, mode_key: str
-) -> InlineKeyboardMarkup:
-    eng_style = "primary" if current_code == "en" else "danger"
-    rus_style = "primary" if current_code == "ru" else "danger"
-
-    btn_eng = InlineKeyboardButton(
-        text=LANG_ENG,
-        callback_data=f"setlang:en|{owner_id}|{mode_key}",
-        style=eng_style,
-    )
-    btn_rus = InlineKeyboardButton(
-        text=LANG_RUS,
-        callback_data=f"setlang:ru|{owner_id}|{mode_key}",
-        style=rus_style,
-    )
-
-    if lang_active:
-        btn_toggle = InlineKeyboardButton(
-            text=LANG_DISABLE,
-            callback_data=f"toggle_state:lang|{owner_id}|{mode_key}",
-            style="primary",
-        )
-    else:
-        btn_toggle = InlineKeyboardButton(
-            text=LANG_ENABLE,
-            callback_data=f"toggle_state:lang|{owner_id}|{mode_key}",
-            style="danger",
-        )
-
-    btn_back = InlineKeyboardButton(
-        text=LANG_BACK,
-        callback_data=f"back:lang|{owner_id}|{mode_key}",
-        style="success",
-    )
-
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [btn_toggle],
-            [btn_eng, btn_rus],
-            [btn_back],
-        ]
-    )
+def build_keyboard(state, menu):
+    if not menu:
+        return build_modes(state["active"], state.get("lang_on", "0"))
+    return build_submenu(menu, state)

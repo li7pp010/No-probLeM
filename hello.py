@@ -1,62 +1,37 @@
-import asyncio
-import logging
-import os
-import sys
+from asyncio import run
+from contextlib import suppress
+from os import environ
+from shutil import rmtree
 
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramAPIError
+from aiogram.fsm.storage.redis import RedisStorage
 
-import NoKi
-from bToN import build_buttons, build_markup, parse_ids
-from cAsh import (
-    build_adt,
-    build_btn_cycle,
-    build_counter,
-    build_default,
-    build_file_cache,
-    build_lang,
-    build_lang_code,
-    build_modes,
-    build_sticker,
-    build_storage,
-)
-from Reply import BOOT_TEXT
+from cAsh import db
+from Nookie import rOuter
+from Reply import BOT_UP
+from TrANs import DOWNLOAD
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
-REDIS_URL = os.environ.get("REDIS_URL")
-BOT_NOTICE = os.environ.get("boT_NoTice", "")
-
-logging.basicConfig(level=logging.INFO, stream=sys.stdout)
-log = logging.getLogger("voicebot")
+boT_TokeN = environ["boT_TokeN"]
+boT_NoTice = [
+    int(i) for i in environ.get("boT_NoTice", "").split("/") if i.isdecimal()
+]
 
 
-async def send_boot_notice(bot: Bot) -> None:
-    entries = build_buttons(parse_ids(BOT_NOTICE))
-    for user_id, name, style in entries:
-        try:
-            markup = build_markup(name, user_id, style)
-            await bot.send_message(user_id, BOOT_TEXT, reply_markup=markup)
-        except Exception as exc:
-            log.warning("boot notice to %s failed: %s", user_id, exc)
-
-
-async def main() -> None:
-    bot = Bot(token=BOT_TOKEN)
-    dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
-    NoKi.register(
-        dispatcher,
-        build_counter(REDIS_URL),
-        build_modes(REDIS_URL),
-        build_adt(REDIS_URL),
-        build_lang(REDIS_URL),
-        build_lang_code(REDIS_URL),
-        build_btn_cycle(REDIS_URL),
-        build_sticker(REDIS_URL),
-        build_default(REDIS_URL),
-        build_file_cache(REDIS_URL),
-    )
-    await send_boot_notice(bot)
-    await dispatcher.start_polling(bot, drop_pending_updates=True)
+async def main():
+    with suppress(OSError):
+        rmtree(DOWNLOAD, ignore_errors=True)
+    bot = Bot(boT_TokeN)
+    for chat_id in boT_NoTice:
+        with suppress(TelegramAPIError):
+            await bot.send_message(chat_id, BOT_UP)
+    dp = Dispatcher(storage=RedisStorage(redis=db))
+    dp.include_router(rOuter)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await db.aclose()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    run(main())
