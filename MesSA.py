@@ -9,7 +9,7 @@ from aiogram.types import FSInputFile, Message
 from yt_dlp.utils import DownloadError
 
 from bToN import FMT, get_formats
-from cAsh import get_state, get_file_id, state_key, set_file_id
+from cAsh import get_file_id, get_state, set_file_id, state_key
 from FFMpe import convert_to_anim, convert_to_note, convert_to_voice
 from Reply import (
     ANIM,
@@ -64,7 +64,8 @@ async def handle_download(message):
     on = get_formats(state, mode) if mode in FMT else set()
     ratio = state.get("ratio", "") if mode == ANIM else ""
     mute = MUTE in get_formats(state, VNOTE) if mode == VNOTE else False
-    key = cache_key(message.text, mode, on, ratio, mute)
+    video_flag = state.get("video", "0") if mode == DEFAULT else ""
+    key = cache_key(message.text, mode, on, ratio, mute, video_flag)
 
     cached = await get_file_id(key)
     if cached:
@@ -75,6 +76,7 @@ async def handle_download(message):
 
     wait = await message.reply(DL_START)
     job_id = f"{message.message_id}{randint(100, 999)}"
+    done = False
     try:
         with user_directory(user_id, job_id) as folder:
             try:
@@ -108,13 +110,22 @@ async def handle_download(message):
                 else:
                     file_id = await send_file(message, VIDEO if video else mode, path)
                 await set_file_id(key, file_id)
-            except (DownloadError, KeyError):
-                return await wait.edit_text(DL_FAIL)
+            except (DownloadError, KeyError, IndexError):
+                await wait.edit_text(DL_FAIL)
+                done = True
+                return
             except (CalledProcessError, OSError):
-                return await wait.edit_text(SEND_FAIL.format(PROC_ERR))
+                await wait.edit_text(SEND_FAIL.format(PROC_ERR))
+                done = True
+                return
             except TelegramAPIError:
-                return await wait.edit_text(SEND_FAIL.format(SEND_ERR))
-        await wait.delete()
-    finally:
+                await wait.edit_text(SEND_FAIL.format(SEND_ERR))
+                done = True
+                return
         with suppress(Exception):
             await wait.delete()
+        done = True
+    finally:
+        if not done:
+            with suppress(Exception):
+                await wait.delete()

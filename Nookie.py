@@ -5,19 +5,19 @@ from bToN import (
     CALLS,
     FMTS,
     SUBMENU,
-    toggle_format,
-    get_formats,
-    build_modes,
-    switch_mode,
     build_keyboard,
+    build_modes,
+    get_formats,
+    switch_mode,
+    toggle_format,
 )
 from cAsh import (
-    get_state,
     get_reply_index,
-    state_key,
+    get_state,
     reply_key,
-    set_state,
     set_reply_index,
+    set_state,
+    state_key,
 )
 from MesSA import handle_download, is_blocked
 from Reply import (
@@ -28,6 +28,7 @@ from Reply import (
     DIM,
     DISABLE,
     DOC,
+    DOWN,
     EDIT,
     ENABLE,
     ENG,
@@ -42,6 +43,7 @@ from Reply import (
     REPLIES,
     RUS,
     SUBMODE,
+    UP,
     VIDEO,
     VNOTE,
     VOICE,
@@ -61,7 +63,9 @@ async def show_modes(message):
     key = state_key(message, message.from_user.id)
     await set_state(key, owner=str(message.from_user.id))
     state = await get_state(key)
-    await message.reply(MODE, reply_markup=build_modes(state["active"]))
+    await message.reply(
+        MODE, reply_markup=build_modes(state["active"], state.get("lang_on", "0"))
+    )
 
 
 async def show_formats(message):
@@ -84,11 +88,10 @@ async def handle_callback(call):
     if pressed not in CALLS:
         return await call.answer()
     key = state_key(call.message, call.from_user.id)
-    state = await get_state(key)
-    if call.message.chat.type != "private" and state.get("owner") != str(call.from_user.id):
+    old = await get_state(key)
+    if call.message.chat.type != "private" and old.get("owner") != str(call.from_user.id):
         return await call.answer(NOT_OWNER, show_alert=True)
     try:
-        old = await get_state(key)
         state = dict(old)
         menu = shown
         if pressed == BACK:
@@ -96,7 +99,9 @@ async def handle_callback(call):
         elif pressed in (DOC, VIDEO):
             state["video"] = "0" if state["video"] == "1" else "1"
         elif pressed in FMTS:
-            state[f"fmt:{menu}"] = ",".join(toggle_format(get_formats(state, menu), pressed))
+            state[f"fmt:{menu}"] = ",".join(
+                toggle_format(get_formats(state, menu), pressed)
+            )
         elif pressed == LANG:
             menu = LANG
         elif pressed == DIM:
@@ -105,10 +110,14 @@ async def handle_callback(call):
             state["ratio"] = "" if state["ratio"] == pressed else pressed
             menu = DIM
         elif pressed in (UP, DOWN) and menu == DIM:
-            state[f"fmt:{ANIM}"] = ",".join(toggle_format(get_formats(state, ANIM), pressed))
+            state[f"fmt:{ANIM}"] = ",".join(
+                toggle_format(get_formats(state, ANIM), pressed)
+            )
             menu = DIM
         elif pressed == MUTE:
-            state[f"fmt:{VNOTE}"] = ",".join(toggle_format(get_formats(state, VNOTE), pressed))
+            state[f"fmt:{VNOTE}"] = ",".join(
+                toggle_format(get_formats(state, VNOTE), pressed)
+            )
             menu = VNOTE
         elif pressed in (LANG_ON, LANG_OFF):
             state["lang_on"] = "0" if state["lang_on"] == "1" else "1"

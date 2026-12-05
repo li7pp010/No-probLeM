@@ -14,7 +14,9 @@ from TrANs import DOWNLOAD
 
 boT_TokeN = environ["boT_TokeN"]
 boT_NoTice = [
-    int(i) for i in environ.get("boT_NoTice", "").split("/") if i.isdecimal()
+    int(i)
+    for i in environ.get("boT_NoTice", "").split("/")
+    if i.lstrip("-").isdecimal()
 ]
 
 
@@ -30,6 +32,8 @@ async def main():
     try:
         await dp.start_polling(bot)
     finally:
+        with suppress(Exception):
+            await bot.session.close()
         await db.aclose()
 
 

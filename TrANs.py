@@ -34,6 +34,6 @@ def clean_name(text, title=False):
     return " ".join(cleaned.split())
 
 
-def cache_key(url, mode, fmt, ratio, mute):
-    parts = [url, mode, ",".join(sorted(fmt)), ratio, str(mute)]
+def cache_key(url, mode, fmt, ratio, mute, video=""):
+    parts = [url, mode, ",".join(sorted(fmt)), ratio, str(mute), str(video)]
     return "cache:" + ":".join(parts)

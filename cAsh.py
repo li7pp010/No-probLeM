@@ -4,7 +4,11 @@ from redis.asyncio import Redis
 
 from Reply import VNOTE
 
-db = Redis.from_url(environ["REDIS_URL"], decode_responses=True)
+raw_url = environ["REDIS_URL"].strip()
+if not raw_url.startswith(("redis://", "rediss://", "unix://")):
+    raw_url = f"redis://{raw_url}"
+
+db = Redis.from_url(raw_url, decode_responses=True)
 DEFAULTS = {
     "active": VNOTE,
     "previous": "",
