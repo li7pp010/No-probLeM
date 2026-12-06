@@ -1,5 +1,4 @@
 aiogram
-yt-dlp
 redis
-aiohttp
-googletrans-curl
+yt-dlp
+freetrans-py
