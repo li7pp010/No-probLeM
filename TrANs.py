@@ -3,7 +3,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from shutil import rmtree
 
-DOWNLOAD = Path("Oky")
+DOWNLOAD = Path("DOWNLOAD")
 BLOCKED_URL = r"^https?://t\.me/\S+$"
 UPPER_SET = set("ATFGUJNMLБИА")
 
@@ -19,8 +19,6 @@ def user_directory(user_id, job_id):
         with suppress(OSError):
             rmtree(path, ignore_errors=True)
         with suppress(OSError):
-            path.rmdir()
-        with suppress(OSError):
             user.rmdir()
 
 
@@ -34,6 +32,6 @@ def clean_name(text, title=False):
     return " ".join(cleaned.split())
 
 
-def cache_key(url, mode, fmt, ratio, mute, video=""):
-    parts = [url, mode, ",".join(sorted(fmt)), ratio, str(mute), str(video)]
+def cache_key(url, mode, fmt, ratio, mute):
+    parts = [url, mode, ",".join(sorted(fmt)), ratio, str(mute)]
     return "cache:" + ":".join(parts)

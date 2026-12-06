@@ -1,21 +1,20 @@
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from Reply import (
+    ACTIVATE,
     ANIM,
     BACK,
+    DEACTIVATE,
     DEFAULT,
     DIM,
-    DISABLE,
     DOC,
     DOWN,
-    ENABLE,
     ENG,
     FLIP,
     LANG,
-    LANG_OFF,
-    LANG_ON,
     LEFT,
     MUTE,
+    OWNER_NAMES,
     P16_9,
     P9_16,
     RIGHT,
@@ -29,10 +28,9 @@ from Reply import (
 
 BUTTONS = (VNOTE, VOICE, ANIM, DEFAULT, LANG)
 SUBMENU = (VNOTE, DEFAULT, ANIM)
-CALLS = (
-    *BUTTONS,
-    ENABLE,
-    DISABLE,
+CALLS = BUTTONS + (
+    ACTIVATE,
+    DEACTIVATE,
     DOC,
     VIDEO,
     BACK,
@@ -42,8 +40,6 @@ CALLS = (
     FLIP,
     LEFT,
     RIGHT,
-    LANG_ON,
-    LANG_OFF,
     ENG,
     RUS,
     DIM,
@@ -56,12 +52,25 @@ FMT = {VNOTE: ((UP, SIDE, DOWN), MOVE), ANIM: (MOVE, (SIDE,))}
 GROUPS = ((UP, DOWN), (LEFT, RIGHT))
 FMTS = {UP, SIDE, DOWN, FLIP, LEFT, RIGHT}
 LANG_BUTTONS = (ENG, RUS)
+OWNER_COLORS = ("success", "danger", "primary")
 
 
 def switch_mode(active, previous, pressed):
     if pressed != active:
         return pressed, active
     return previous or VOICE, None
+
+
+def build_owner_markup(state, links):
+    if not links:
+        return None
+    name = OWNER_NAMES[int(state["owner_name_idx"]) % len(OWNER_NAMES)]
+    color = OWNER_COLORS[int(state["owner_color_idx"]) % len(OWNER_COLORS)]
+    link_idx = int(state["owner_link_idx"]) % len(links)
+    url = f"tg://user?id={links[link_idx]}"
+    kb = InlineKeyboardBuilder()
+    kb.button(text=name, url=url, style=color)
+    return kb.as_markup()
 
 
 def build_modes(active=VNOTE, lang="0"):
@@ -85,7 +94,7 @@ def build_submenu(menu, state):
     ratio = state.get("ratio", "")
     if menu == LANG:
         rows = [
-            [(LANG_OFF, "primary") if lang_on == "1" else (LANG_ON, "danger")],
+            [(DEACTIVATE, "primary") if lang_on == "1" else (ACTIVATE, "danger")],
             [(ENG, "primary" if lang_on == "1" and lang == "en" else "danger")],
             [(RUS, "primary" if lang_on == "1" and lang == "ru" else "danger")],
             [(BACK, "success")],
@@ -103,7 +112,7 @@ def build_submenu(menu, state):
             [(BACK, "success")],
         ]
     else:
-        rows = [[(DISABLE, "primary") if enabled else (ENABLE, "danger")]]
+        rows = [[(DEACTIVATE, "primary") if enabled else (ACTIVATE, "danger")]]
         if video is not None:
             rows.append([(VIDEO if video else DOC, "primary")])
         if menu == VNOTE:

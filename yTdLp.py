@@ -18,6 +18,7 @@ def fetch_media(url, mode, folder):
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
+        "match_filter": "!is_live & !is_upcoming & !post_live",
     }
     with YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url)

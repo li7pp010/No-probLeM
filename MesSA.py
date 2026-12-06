@@ -9,7 +9,7 @@ from aiogram.types import FSInputFile, Message
 from yt_dlp.utils import DownloadError
 
 from bToN import FMT, get_formats
-from cAsh import get_file_id, get_state, set_file_id, state_key
+from cAsh import get_state, get_file_id, state_key, set_file_id
 from FFMpe import convert_to_anim, convert_to_note, convert_to_voice
 from Reply import (
     ANIM,
@@ -64,8 +64,7 @@ async def handle_download(message):
     on = get_formats(state, mode) if mode in FMT else set()
     ratio = state.get("ratio", "") if mode == ANIM else ""
     mute = MUTE in get_formats(state, VNOTE) if mode == VNOTE else False
-    video_flag = state.get("video", "0") if mode == DEFAULT else ""
-    key = cache_key(message.text, mode, on, ratio, mute, video_flag)
+    key = cache_key(message.text, mode, on, ratio, mute)
 
     cached = await get_file_id(key)
     if cached:
@@ -76,7 +75,6 @@ async def handle_download(message):
 
     wait = await message.reply(DL_START)
     job_id = f"{message.message_id}{randint(100, 999)}"
-    done = False
     try:
         with user_directory(user_id, job_id) as folder:
             try:
@@ -85,11 +83,11 @@ async def handle_download(message):
                 )
                 args = (on,) if mode in FMT else ()
                 if mode == ANIM:
-                    path = await convert_to_anim(path, *args, ratio)
+                    path = await convert_to_anim(message.chat.id, path, *args, ratio)
                 elif mode == VNOTE:
-                    path = await convert_to_note(path, *args, mute)
+                    path = await convert_to_note(message.chat.id, path, *args, mute)
                 elif mode in PROCESS:
-                    path = await PROCESS[mode](path, *args)
+                    path = await PROCESS[mode](message.chat.id, path, *args)
                 video = mode == DEFAULT and state["video"] == "1"
                 if mode == DEFAULT and not video:
                     name = clean_name(uploader)
@@ -110,22 +108,15 @@ async def handle_download(message):
                 else:
                     file_id = await send_file(message, VIDEO if video else mode, path)
                 await set_file_id(key, file_id)
-            except (DownloadError, KeyError, IndexError):
-                await wait.edit_text(DL_FAIL)
-                done = True
-                return
+            except (DownloadError, KeyError):
+                return await wait.edit_text(DL_FAIL)
             except (CalledProcessError, OSError):
-                await wait.edit_text(SEND_FAIL.format(PROC_ERR))
-                done = True
-                return
+                return await wait.edit_text(SEND_FAIL.format(PROC_ERR))
             except TelegramAPIError:
-                await wait.edit_text(SEND_FAIL.format(SEND_ERR))
-                done = True
-                return
+                return await wait.edit_text(SEND_FAIL.format(SEND_ERR))
+            except Exception:
+                return await wait.edit_text(DL_FAIL)
+        await wait.delete()
+    except Exception:
         with suppress(Exception):
-            await wait.delete()
-        done = True
-    finally:
-        if not done:
-            with suppress(Exception):
-                await wait.delete()
+            await wait.edit_text(DL_FAIL)

@@ -1,14 +1,11 @@
-from os import environ
-
 from redis.asyncio import Redis
 
 from Reply import VNOTE
 
-raw_url = environ["REDIS_URL"].strip()
-if not raw_url.startswith(("redis://", "rediss://", "unix://")):
-    raw_url = f"redis://{raw_url}"
+NOTICE_IDS: str = ""
 
-db = Redis.from_url(raw_url, decode_responses=True)
+db: Redis | None = None
+
 DEFAULTS = {
     "active": VNOTE,
     "previous": "",
@@ -17,7 +14,21 @@ DEFAULTS = {
     "lang_on": "0",
     "ratio": "",
     "owner": "0",
+    "owner_name_idx": "0",
+    "owner_color_idx": "0",
+    "owner_link_idx": "0",
 }
+
+
+def set_notice_ids(ids: str):
+    global NOTICE_IDS
+    NOTICE_IDS = ids
+
+
+def init_db(url: str) -> Redis:
+    global db
+    db = Redis.from_url(url, decode_responses=True)
+    return db
 
 
 def state_key(message, user_id):
